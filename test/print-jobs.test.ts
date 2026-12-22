@@ -73,6 +73,23 @@ describe('order.items_sent', () => {
     });
   });
 
+  it('keeps the modifiers of each line in the job', async () => {
+    const { token } = await h.addPrinter();
+    const event = itemsSent();
+    const items = [
+      { id: 'line-1', name: 'Hamburguesa', qty: 1, note: null, modifiers: ['Muy hecha', 'Queso'] },
+      { id: 'line-2', name: 'Pan', qty: 1, note: null },
+    ];
+    event.data.ticket = { number: '12', channel: 'table', table_label: '4', items };
+    await publish(event);
+    await handled(1);
+    const res = await h.next(token);
+    expect(res.status).toBe(200);
+    expectMatchesOpenApi(res, 'hardware', 'getPrintJobsNext');
+    expect(res.body.ticket.items).toEqual(items);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
   it('is ignored without a ticket or without a printer for the station', async () => {
     await h.addPrinter('kitchen');
     const plain = itemsSent();
