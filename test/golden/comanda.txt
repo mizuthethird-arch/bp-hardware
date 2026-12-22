@@ -1,0 +1,9 @@
+<ESC @><ESC a 1><ESC E 1><GS ! 17>COCINA
+<ESC a 0><ESC E 0><GS ! 0>Mesa 4
+Cuenta 12
+13:05
+--------------------------------
+<ESC E 1><GS ! 1>2 x Pulpo á feira
+<ESC E 0><GS ! 0>  > sin sal
+<ESC E 1><GS ! 1>1 x Pan
+<ESC E 0><GS ! 0><ESC d 3><GS V 0>
