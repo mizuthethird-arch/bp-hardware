@@ -7,7 +7,7 @@ export interface PrintJob {
     number: string;
     channel: 'bar' | 'table' | 'phone';
     table_label: string | null;
-    items: { id: string; name: string; qty: number; note: string | null }[];
+    items: { id: string; name: string; qty: number; note: string | null; modifiers?: string[] }[];
   };
 }
 
@@ -40,8 +40,9 @@ const clean = (text: string) => text.replace(/\p{Cc}/gu, ' ');
 export function renderComanda({ station, created_at, ticket }: PrintJob): Buffer {
   const place = [CHANNELS[ticket.channel], ticket.table_label ?? ''].join(' ').trimEnd();
   const items = ticket.items.map(
-    ({ qty, name, note }) =>
+    ({ qty, name, note, modifiers = [] }) =>
       `${BOLD}${DOUBLE_HEIGHT}${String(qty)} x ${clean(name)}\n${PLAIN}${NORMAL_SIZE}` +
+      modifiers.map((modifier) => `  + ${clean(modifier)}\n`).join('') +
       (note === null ? '' : `  > ${clean(note)}\n`),
   );
   return Buffer.from(

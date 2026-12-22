@@ -76,6 +76,36 @@ describe('renderComanda', () => {
     expect(lines(job({}, { created_at }))[3]).toBe(time);
   });
 
+  it('prints each modifier under its dish, before the note', () => {
+    const items = [
+      { id: 'i1', name: 'Hamburguesa', qty: 2, note: 'sin sal', modifiers: ['Muy hecha', 'Queso'] },
+      { id: 'i2', name: 'Pan', qty: 1, note: null, modifiers: ['Centeno'] },
+    ];
+    expect(lines(job({ items })).slice(5, 11)).toEqual([
+      '2 x Hamburguesa',
+      '  + Muy hecha',
+      '  + Queso',
+      '  > sin sal',
+      '1 x Pan',
+      '  + Centeno',
+    ]);
+  });
+
+  it('prints nothing more for a dish whose list of modifiers is empty or absent', () => {
+    const item = { id: 'i1', name: 'Pan', qty: 1, note: null };
+    const plain = renderComanda(job({ items: [item] }));
+    expect(renderComanda(job({ items: [{ ...item, modifiers: [] }] }))).toEqual(plain);
+    expect(readable(plain)).not.toContain('  + ');
+  });
+
+  it('turns the control characters of a modifier into spaces', () => {
+    const items = [{ id: 'i1', name: 'Pan', qty: 1, note: null, modifiers: ['Queso\x1b@\n\x1dV\x00'] }];
+    const text = readable(renderComanda(job({ items })));
+    expect(text).toContain('  + Queso @  V \n');
+    expect(text.match(/<GS V/g)).toHaveLength(1);
+    expect(text.match(/<ESC @>/g)).toHaveLength(1);
+  });
+
   it('turns control characters into spaces, so an order cannot command the printer', () => {
     const bytes = renderComanda(
       job({
