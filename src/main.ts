@@ -10,9 +10,10 @@ import {
 } from '@barpraza/service-kit';
 import { Redis } from 'ioredis';
 import { buildApp } from './app.js';
+import { createKitchenQueue } from './application/kitchen-queue.js';
 import { createPrintJobs } from './application/print-jobs.js';
 import { loadHardwareConfig } from './config.js';
-import { consumeItemsSent } from './consumers/items-sent.js';
+import { consumeOrderEvents } from './consumers/order-events.js';
 
 const SWEEP_EVERY_MS = 10_000;
 const POLLS_END_MS = 3000;
@@ -31,6 +32,7 @@ const printJobs = createPrintJobs({
   outbox: createOutbox({ producer: 'hardware', venueId: config.VENUE_ID }),
   now,
 });
+const kitchenQueue = createKitchenQueue({ pool, now });
 
 const app = buildApp({
   serviceName: config.SERVICE_NAME,
@@ -45,22 +47,26 @@ const app = buildApp({
     staffCookie: config.STAFF_COOKIE,
     denylist: createSessionDenylist(valkey),
   }),
+  staffCookie: config.STAFF_COOKIE,
   csrf: { allowedOrigins: config.CSRF_ALLOWED_ORIGINS, cookieName: config.CSRF_COOKIE },
   longPollMs: 25_000,
   pollEveryMs: 500,
 });
 
 const sweep = setInterval(() => {
-  printJobs.sweep().catch((error: unknown) => logger.error({ err: error }, 'print job sweep failed'));
+  Promise.all([printJobs.sweep(), kitchenQueue.sweep()]).catch((error: unknown) =>
+    logger.error({ err: error }, 'sweep failed'),
+  );
 }, SWEEP_EVERY_MS);
 
 const server = app.listen(config.PORT, () => {
   logger.info({ port: config.PORT }, 'listening');
 });
-const consumer = await consumeItemsSent({
+const consumer = await consumeOrderEvents({
   broker,
   pool,
   printJobs,
+  kitchenQueue,
   onError: (error) => logger.error({ err: error }, 'hardware consumer failed'),
 });
 listenForShutdown({
