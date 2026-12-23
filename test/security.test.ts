@@ -25,14 +25,19 @@ const bridgeStatuses = async (headers: Record<string, string>) => [
 ];
 
 describe('permission matrix generated from hardware.yaml', () => {
-  it('covers the five printing routes', () => {
+  it('covers every route of the service', () => {
     const routes = new Set(permissionCases('hardware').map((c) => `${c.method} ${c.url}`));
     expect([...routes].sort()).toEqual([
       'DELETE /api/v1/printers/x',
       'GET /api/v1/print-jobs/next',
       'GET /api/v1/printers',
+      'GET /api/v1/stations',
+      'GET /api/v1/stations/x/queue',
       'POST /api/v1/print-jobs/x/ack',
       'POST /api/v1/printers',
+      'POST /api/v1/stations/x/tickets/x/bump',
+      'POST /api/v1/stations/x/tickets/x/recall',
+      'PUT /api/v1/stations',
     ]);
   });
 

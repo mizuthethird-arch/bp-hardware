@@ -1,7 +1,8 @@
 import { AppError, type createAuth } from '@barpraza/service-kit';
-import type { Express, Response } from 'express';
+import type { Express } from 'express';
 import { z } from 'zod';
 import type { Printers } from '../application/printers.js';
+import { actorOf } from './actor.js';
 import { refuse } from './body.js';
 import { requireCsrf, type CsrfOptions } from './csrf.js';
 
@@ -14,11 +15,6 @@ export interface PrintersRoutesDeps {
 const newPrinter = z.strictObject({
   name: z.string().min(1).max(40),
   station: z.string().regex(/^[a-z][a-z0-9-]{0,19}$/),
-});
-
-const actorOf = (res: Response) => ({
-  staffId: (res.locals.staff as { userId: string }).userId,
-  requestId: String(res.locals.requestId),
 });
 
 /** The /printers routes of the panel. They need hardware.manage. */

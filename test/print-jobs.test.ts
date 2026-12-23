@@ -1,12 +1,15 @@
+import { randomUUID } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { readFileSync } from 'node:fs';
 import { setTimeout as wait } from 'node:timers/promises';
+import type { EventEnvelope } from '@barpraza/contracts';
 import { createBroker, type Broker, type Consumer } from '@barpraza/service-kit';
 import { expectMatchesOpenApi, startRabbit, type RabbitHandle } from '@barpraza/testing';
 import type { RowDataPacket } from 'mysql2';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { consumeItemsSent } from '../src/consumers/items-sent.js';
+import { createKitchenQueue, type KitchenQueue } from '../src/application/kitchen-queue.js';
+import { consumeOrderEvents } from '../src/consumers/order-events.js';
 import { countJobs, itemsSent, LONG_POLL_MS, START, startHarness, type Harness, type ItemsSent } from './helpers.js';
 
 const QUEUE = 'hardware.events.print-jobs-test';
@@ -16,12 +19,21 @@ let h: Harness;
 let rabbit: RabbitHandle;
 let broker: Broker;
 let consumer: Consumer;
+let kitchenQueue: KitchenQueue;
 
 beforeAll(async () => {
   h = await startHarness();
   rabbit = await startRabbit();
   broker = createBroker(rabbit.url, { declareExchanges: true });
-  consumer = await consumeItemsSent({ broker, pool: h.db.pool, printJobs: h.printJobs, onError, queue: QUEUE });
+  kitchenQueue = createKitchenQueue({ pool: h.db.pool, now: () => h.clock.now });
+  consumer = await consumeOrderEvents({
+    broker,
+    pool: h.db.pool,
+    printJobs: h.printJobs,
+    kitchenQueue,
+    onError,
+    queue: QUEUE,
+  });
 });
 beforeEach(async () => {
   await h.reset();
@@ -34,7 +46,7 @@ afterAll(async () => {
   await h.close();
 });
 
-const publish = async (...events: ItemsSent[]) => {
+const publish = async (...events: (ItemsSent | EventEnvelope<'order.cancelled'>)[]) => {
   const channel = await broker.confirmChannel();
   for (const event of events) {
     channel.publish('bp.events', event.type, Buffer.from(JSON.stringify(event)), { messageId: event.id });
@@ -100,8 +112,32 @@ describe('order.items_sent', () => {
     expect(onError).not.toHaveBeenCalled();
   });
 
+  it('shows on the kitchen screens until the order is cancelled', async () => {
+    const order = itemsSent();
+    await publish(order);
+    await handled(1);
+    expect((await kitchenQueue.read('all')).tickets).toHaveLength(1);
+    await publish({
+      id: randomUUID(),
+      type: 'order.cancelled',
+      occurred_at: START,
+      producer: 'ordering',
+      venue_id: order.venue_id,
+      data: { order_id: order.data.order_id, reason: 'Sin pulpo', cancelled_by: 'staff-1' },
+    });
+    await handled(2);
+    expect((await kitchenQueue.read('all')).tickets).toEqual([]);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
   it('is read from the hardware.events queue by default', async () => {
-    const other = await consumeItemsSent({ broker, pool: h.db.pool, printJobs: h.printJobs, onError });
+    const other = await consumeOrderEvents({
+      broker,
+      pool: h.db.pool,
+      printJobs: h.printJobs,
+      kitchenQueue,
+      onError,
+    });
     const channel = await broker.channel();
     expect((await channel.checkQueue('hardware.events')).consumerCount).toBe(1);
     await channel.close();

@@ -88,13 +88,14 @@ export async function startHarness(): Promise<Harness> {
     broker,
     auth: createAuth({ jwksUrl: `${jwks.url}/jwks`, issuer: jwks.issuer }),
     csrf: csrfOptions,
+    staffCookie: 'bp_staff',
     venueId: BAR_PRAZA_VENUE_ID,
     now,
     longPollMs: LONG_POLL_MS,
     pollEveryMs: 20,
   });
   const staffCookie = async (perms = ['hardware.manage']) =>
-    `bp_staff=${await jwks.signStaffToken({ role: 'owner', perms })}; ${csrfOptions.cookieName}=${CSRF}`;
+    `bp_staff=${await jwks.signStaffToken({ role: 'owner', perms, name: 'Brais Otero' })}; ${csrfOptions.cookieName}=${CSRF}`;
   return {
     db,
     jwks,
@@ -121,7 +122,8 @@ export async function startHarness(): Promise<Harness> {
     ack: (token, id, body) =>
       request(app).post(`/api/v1/print-jobs/${id}/ack`).set('Authorization', `Bearer ${token}`).send(body),
     reset: async () => {
-      for (const table of ['print_jobs', 'printers', 'outbox', 'inbox']) await db.pool.query(`DELETE FROM ${table}`);
+      for (const table of ['kds_lines', 'stations', 'print_jobs', 'printers', 'outbox', 'inbox'])
+        await db.pool.query(`DELETE FROM ${table}`);
       clock.now = new Date(START);
     },
     close: async () => {
