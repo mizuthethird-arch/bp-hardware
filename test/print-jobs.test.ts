@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { setTimeout as wait } from 'node:timers/promises';
 import type { EventEnvelope } from '@barpraza/contracts';
 import { createBroker, type Broker, type Consumer } from '@barpraza/service-kit';
-import { expectMatchesOpenApi, startRabbit, type RabbitHandle } from '@barpraza/testing';
+import { expectEventMatches, expectMatchesOpenApi, startRabbit, type RabbitHandle } from '@barpraza/testing';
 import type { RowDataPacket } from 'mysql2';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createKitchenQueue, type KitchenQueue } from '../src/application/kitchen-queue.js';
@@ -49,6 +49,7 @@ afterAll(async () => {
 const publish = async (...events: (ItemsSent | EventEnvelope<'order.cancelled'>)[]) => {
   const channel = await broker.confirmChannel();
   for (const event of events) {
+    expectEventMatches(event, event.type);
     channel.publish('bp.events', event.type, Buffer.from(JSON.stringify(event)), { messageId: event.id });
   }
   await channel.waitForConfirms();
